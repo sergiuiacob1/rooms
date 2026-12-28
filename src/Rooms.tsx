@@ -1,7 +1,7 @@
-import { Pencil, Plus, UserPlus } from 'lucide-react';
+import { Pencil, Plus, UserPlus, X } from 'lucide-react';
 import { useState } from 'react';
 import * as api from './api';
-import { byName, count, fold, nextRoomNames, type BuildingView, type Data, type RoomView } from './domain';
+import { byName, count, fold, newRooms, typeName, type BuildingView, type Data, type RoomType, type RoomView } from './domain';
 import { ageText, describe, SexBadge } from './People';
 import { DeleteButton, Empty, ErrorNote, Field, Sheet, Stepper, useAction } from './ui';
 
@@ -101,17 +101,55 @@ export function Rooms(props: { data: Data; buildings: BuildingView[]; refresh: (
 
 type FormProps = { refresh: () => Promise<void>; onClose: () => void };
 
+/** One row per room type, e.g. 7 rooms with 2 places and 6 rooms with 3 places. */
+function RoomTypes(props: { types: RoomType[]; onChange: (types: RoomType[]) => void }) {
+  const { types, onChange } = props;
+  const set = (i: number, patch: Partial<RoomType>) =>
+    onChange(types.map((t, j) => (j === i ? { ...t, ...patch } : t)));
+  const add = () => {
+    const free = [2, 3, 4, 1, 5, 6].find((c) => !types.some((t) => t.capacity === c)) ?? 2;
+    onChange([...types, { capacity: free, n: 1 }]);
+  };
+  const rooms = types.reduce((s, t) => s + t.n, 0);
+  const places = types.reduce((s, t) => s + t.n * t.capacity, 0);
+  return (
+    <div className="space-y-3">
+      {types.map((t, i) => (
+        <fieldset key={i} className="rounded-2xl border border-line p-3.5 pt-2" aria-label={`Tip de cameră ${i + 1}`}>
+          <div className="mb-1 flex h-11 items-center justify-between">
+            <span className="font-bold">{t.capacity <= 4 ? typeName(t.capacity) : `Cameră cu ${count(t.capacity, 'loc', 'locuri')}`}</span>
+            {types.length > 1 && (
+              <button type="button" className="icon-btn -mr-2" aria-label={`Renunță la tipul ${i + 1}`} onClick={() => onChange(types.filter((_, j) => j !== i))}>
+                <X size={20} />
+              </button>
+            )}
+          </div>
+          <div className="grid gap-4 min-[360px]:grid-cols-2">
+            <Stepper label="Locuri în cameră" value={t.capacity} min={1} max={100} onChange={(capacity) => set(i, { capacity })} />
+            <Stepper label="Număr de camere" value={t.n} min={1} max={300} onChange={(n) => set(i, { n })} />
+          </div>
+        </fieldset>
+      ))}
+      <button type="button" className="btn btn-plain w-full" onClick={add}>
+        <Plus size={20} /> Alt tip de cameră
+      </button>
+      <p className="text-sm text-soft">
+        Total: {count(rooms, 'cameră', 'camere')}, {count(places, 'loc', 'locuri')}. Numele camerelor se pot schimba ulterior.
+      </p>
+    </div>
+  );
+}
+
 function NewBuilding({ refresh, onClose }: FormProps) {
   const [name, setName] = useState('');
-  const [rooms, setRooms] = useState(5);
-  const [capacity, setCapacity] = useState(2);
+  const [types, setTypes] = useState<RoomType[]>([{ capacity: 2, n: 5 }]);
   const { busy, error, onSubmit } = useAction();
   return (
     <Sheet title="Clădire nouă" onClose={onClose}>
       <form
         className="space-y-4"
         onSubmit={onSubmit(async () => {
-          await api.addBuilding(name.trim(), rooms, capacity);
+          await api.addBuilding(name.trim(), newRooms([], types));
           await refresh();
           onClose();
         })}
@@ -119,11 +157,7 @@ function NewBuilding({ refresh, onClose }: FormProps) {
         <Field label="Nume">
           <input className="field" required autoFocus maxLength={100} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <div className="grid gap-4 min-[360px]:grid-cols-2">
-          <Stepper label="Număr de camere" value={rooms} min={0} max={300} onChange={setRooms} />
-          <Stepper label="Locuri în cameră" value={capacity} min={1} max={100} onChange={setCapacity} />
-        </div>
-        <p className="text-sm text-soft">Dacă unele camere au alt număr de locuri, le poți modifica separat după salvare.</p>
+        <RoomTypes types={types} onChange={setTypes} />
         <ErrorNote text={error} />
         <button className="btn btn-primary w-full" disabled={busy || !name.trim()}>
           Salvează
@@ -174,27 +208,19 @@ function EditBuilding({ building, refresh, onClose }: FormProps & { building: Bu
 }
 
 function AddRooms({ building, refresh, onClose }: FormProps & { building: BuildingView }) {
-  const [n, setN] = useState(1);
-  const [capacity, setCapacity] = useState(2);
+  const [types, setTypes] = useState<RoomType[]>([{ capacity: 2, n: 1 }]);
   const { busy, error, onSubmit } = useAction();
-  const names = nextRoomNames(building.rooms.map((r) => r.name), n);
   return (
     <Sheet title={`Camere noi în ${building.name}`} onClose={onClose}>
       <form
         className="space-y-4"
         onSubmit={onSubmit(async () => {
-          await api.addRooms(building.id, names, capacity);
+          await api.addRooms(building.id, newRooms(building.rooms.map((r) => r.name), types));
           await refresh();
           onClose();
         })}
       >
-        <div className="grid gap-4 min-[360px]:grid-cols-2">
-          <Stepper label="Număr de camere" value={n} min={1} max={300} onChange={setN} />
-          <Stepper label="Locuri în cameră" value={capacity} min={1} max={100} onChange={setCapacity} />
-        </div>
-        <p className="text-sm text-soft">
-          {n === 1 ? `Se adaugă ${names[0]}.` : `Se adaugă de la ${names[0]} la ${names.at(-1)}.`} Numele se poate schimba ulterior.
-        </p>
+        <RoomTypes types={types} onChange={setTypes} />
         <ErrorNote text={error} />
         <button className="btn btn-primary w-full" disabled={busy}>
           Adaugă

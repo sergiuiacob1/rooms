@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { ageOf, buildingViews, byName, count, fold, formatDate, nextRoomNames } from './domain';
+import { ageOf, buildingViews, byName, count, fold, formatDate, newRooms } from './domain';
 
 test('Romanian numerals', () => {
   const p = (n: number) => count(n, 'persoană', 'persoane');
@@ -24,9 +24,16 @@ test('formatting, search and sorting', () => {
   expect(names.sort(byName).map((n) => n.name)).toEqual(['Camera 1', 'Camera 2', 'Camera 10']);
 });
 
-test('new rooms continue the numbering', () => {
-  expect(nextRoomNames([], 2)).toEqual(['Camera 1', 'Camera 2']);
-  expect(nextRoomNames(['Camera 3', 'Mansardă'], 2)).toEqual(['Camera 4', 'Camera 5']);
+test('new rooms mix types and continue the numbering', () => {
+  const rooms = newRooms(['Dublă 3', 'Mansardă'], [
+    { capacity: 2, n: 2 },
+    { capacity: 3, n: 1 },
+    { capacity: 2, n: 1 },
+    { capacity: 6, n: 1 },
+  ]);
+  expect(rooms.map((r) => `${r.name}/${r.capacity}`)).toEqual([
+    'Dublă 4/2', 'Dublă 5/2', 'Triplă 1/3', 'Dublă 6/2', 'Camera 1/6',
+  ]);
 });
 
 test('free places per room and building', () => {

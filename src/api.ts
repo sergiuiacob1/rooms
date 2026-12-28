@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import type { Building, Data, Person, Room } from './domain';
+import type { Building, Data, NewRoom, Person, Room } from './domain';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -87,19 +87,15 @@ export const addPerson = (p: PersonInput) => insert('people', p);
 export const updatePerson = (id: string, p: Partial<PersonInput>) => update('people', id, p);
 export const deletePerson = (id: string) => remove('people', id);
 
-export async function addBuilding(name: string, rooms: number, capacity: number) {
-  const { error } = await supabase.rpc('create_building', {
-    p_name: name,
-    p_rooms: rooms,
-    p_capacity: capacity,
-  });
+export async function addBuilding(name: string, rooms: NewRoom[]) {
+  const { error } = await supabase.rpc('create_building', { p_name: name, p_rooms: rooms });
   if (error) throw error;
 }
 export const renameBuilding = (id: string, name: string) => update('buildings', id, { name });
 export const deleteBuilding = (id: string) => remove('buildings', id);
 
-export const addRooms = (building_id: string, names: string[], capacity: number) =>
-  insert('rooms', names.map((name) => ({ building_id, name, capacity })));
+export const addRooms = (building_id: string, rooms: NewRoom[]) =>
+  insert('rooms', rooms.map((r) => ({ building_id, ...r })));
 export const updateRoom = (id: string, r: Partial<Pick<Room, 'name' | 'capacity'>>) =>
   update('rooms', id, r);
 export const deleteRoom = (id: string) => remove('rooms', id);

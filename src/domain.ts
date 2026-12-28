@@ -43,13 +43,25 @@ export const fold = (s: string) =>
     .toLowerCase()
     .trim();
 
-/** Names for `n` new rooms, continuing after the highest "Camera N" already used. */
-export function nextRoomNames(existing: string[], n: number): string[] {
-  const last = existing.reduce((max, name) => {
-    const m = /^camera (\d+)$/i.exec(name.trim());
-    return m ? Math.max(max, Number(m[1])) : max;
-  }, 0);
-  return Array.from({ length: n }, (_, i) => `Camera ${last + i + 1}`);
+export type RoomType = { capacity: number; n: number };
+export type NewRoom = { name: string; capacity: number };
+
+const TYPE_NAMES: Record<number, string> = { 1: 'Single', 2: 'Dublă', 3: 'Triplă', 4: 'Family' };
+export const typeName = (capacity: number) => TYPE_NAMES[capacity] ?? 'Camera';
+
+/** Rooms for the chosen types ("Dublă 1", "Triplă 1"…), continuing any existing numbering. */
+export function newRooms(existing: string[], types: RoomType[]): NewRoom[] {
+  const names = [...existing];
+  for (const { capacity, n } of types) {
+    const prefix = `${typeName(capacity)} `;
+    const last = Math.max(
+      0,
+      ...names.filter((x) => x.startsWith(prefix)).map((x) => Number(x.slice(prefix.length)) || 0),
+    );
+    for (let i = 1; i <= n; i++) names.push(`${prefix}${last + i}`);
+  }
+  const capacities = types.flatMap(({ capacity, n }) => Array<number>(n).fill(capacity));
+  return names.slice(existing.length).map((name, i) => ({ name, capacity: capacities[i]! }));
 }
 
 export type RoomView = Room & { people: Person[]; free: number };
