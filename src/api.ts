@@ -104,11 +104,14 @@ export const updateRoom = (id: string, r: Partial<Pick<Room, 'name' | 'capacity'
   update('rooms', id, r);
 export const deleteRoom = (id: string) => remove('rooms', id);
 
-/** Calls back on any change made by anyone, and on every (re)connection. */
+/** Calls back on any change made by anyone, and whenever the live feed (re)starts. */
 export function onChange(cb: () => void): () => void {
-  const channel = supabase.channel('changes');
+  const channel = supabase.channel(`changes-${crypto.randomUUID()}`);
   for (const table of ['buildings', 'rooms', 'people'])
     channel.on('postgres_changes', { event: '*', schema: 'public', table }, cb);
-  channel.subscribe((status) => status === 'SUBSCRIBED' && cb());
+  // "SUBSCRIBED" comes up to 2s before the database feed is ready; this event marks
+  // the real start, so re-read then to pick up anything changed in between.
+  channel.on('system', {}, cb);
+  channel.subscribe();
   return () => void supabase.removeChannel(channel);
 }
