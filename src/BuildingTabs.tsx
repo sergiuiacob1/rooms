@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { count, type BuildingView, type RoomView } from './domain';
+import type { BuildingView, RoomView } from './domain';
 
 /** People usually work through one building at a time, so every screen reopens on it. */
 export const lastBuilding = { id: '' };
@@ -30,7 +30,7 @@ export function BuildingTabs(props: {
         >
           <span className="block truncate font-semibold">{b.name}</span>
           <span className={`block text-sm ${b.id === id ? 'text-white/85' : 'text-soft'}`}>
-            {b.places > b.taken ? count(b.places - b.taken, 'loc liber', 'locuri libere') : 'Complet'}
+            {b.taken}/{b.places} locuri ocupate
           </span>
         </button>
       ))}
@@ -47,8 +47,8 @@ export function RoomTile(props: { room: RoomView; current?: boolean; disabled?: 
       disabled={props.disabled}
       onClick={props.onClick}
       className={`flex h-full min-h-19 w-full min-w-0 flex-col rounded-xl border p-3 text-left enabled:hover:border-brand ${
-        room.free ? 'border-line bg-white' : 'border-transparent bg-brand-tint'
-      } ${current ? 'border-brand' : ''}`}
+        current ? 'border-brand ring-1 ring-brand' : room.free ? 'border-line' : 'border-transparent'
+      } ${room.free ? 'bg-white' : 'bg-brand-tint'}`}
     >
       <span className="flex w-full items-baseline gap-2">
         <span className="min-w-0 flex-1 truncate font-bold">{room.name}</span>

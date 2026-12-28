@@ -327,6 +327,9 @@ function RoomPicker(props: {
   const { busy, error, run } = useAction();
   const building =
     buildings.find((b) => b.id === buildingId) ?? buildings.find((b) => b.taken < b.places) ?? buildings[0];
+  const home = buildings
+    .flatMap((b) => b.rooms.map((room) => ({ building: b, room })))
+    .find((x) => x.room.id === person.room_id);
   const move = (room_id: string | null) =>
     run(async () => {
       try {
@@ -348,10 +351,18 @@ function RoomPicker(props: {
           </button>
         </div>
         <ErrorNote text={error} />
-        {person.room_id && (
-          <button className="btn btn-plain w-full" disabled={busy} onClick={() => move(null)}>
-            <DoorOpen size={20} /> Scoate din cameră
-          </button>
+        {home && (
+          <div className="flex items-center gap-3 rounded-2xl bg-brand-tint py-2 pr-2 pl-4">
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm text-brand-dark">Cazare actuală</span>
+              <span className="block font-semibold break-words">
+                {home.room.name}, {home.building.name}
+              </span>
+            </span>
+            <button className="btn h-11 bg-white px-4 text-danger" disabled={busy} onClick={() => move(null)}>
+              <DoorOpen size={18} /> Scoate
+            </button>
+          </div>
         )}
         {!building ? (
           <p className="pb-4 text-soft">Nu există camere. Adaugă întâi o clădire din secțiunea „Clădiri”.</p>
