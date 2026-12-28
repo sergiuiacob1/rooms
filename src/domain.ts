@@ -72,7 +72,9 @@ export type RoomView = Room & { people: Person[]; free: number };
 export type BuildingView = Building & { rooms: RoomView[]; places: number; taken: number };
 
 export function buildingViews(data: Data): BuildingView[] {
-  const inRoom = Map.groupBy(data.people, (p) => p.room_id);
+  // No Map.groupBy: iPhones before iOS 17.4 lack it.
+  const inRoom = new Map<string | null, Person[]>();
+  for (const p of data.people) inRoom.set(p.room_id, [...(inRoom.get(p.room_id) ?? []), p]);
   return data.buildings
     .map((b) => {
       const rooms = data.rooms
