@@ -1,0 +1,77 @@
+export type Sex = 'F' | 'M';
+export type Building = { id: string; name: string; created_at: string };
+export type Room = { id: string; building_id: string; name: string; capacity: number };
+export type Person = {
+  id: string;
+  name: string;
+  sex: Sex;
+  birth_date: string | null;
+  age: number | null;
+  room_id: string | null;
+};
+export type Data = { buildings: Building[]; rooms: Room[]; people: Person[] };
+
+const collator = new Intl.Collator('ro', { numeric: true, sensitivity: 'base' });
+export const byName = (a: { name: string }, b: { name: string }) => collator.compare(a.name, b.name);
+
+/** Romanian numerals: 1 persoană, 2 persoane, 20 de persoane, 101 persoane. */
+export function count(n: number, one: string, many: string): string {
+  if (n === 1) return `1 ${one}`;
+  const rest = n % 100;
+  return n !== 0 && (rest === 0 || rest >= 20) ? `${n} de ${many}` : `${n} ${many}`;
+}
+
+/** Birth dates are plain calendar days ("YYYY-MM-DD"), so no timezone is involved. */
+export function ageOf(p: Pick<Person, 'birth_date' | 'age'>, today = new Date()): number | null {
+  if (!p.birth_date) return p.age;
+  const [y = 0, m = 0, d = 0] = p.birth_date.split('-').map(Number);
+  const hadBirthday =
+    today.getMonth() + 1 > m || (today.getMonth() + 1 === m && today.getDate() >= d);
+  return today.getFullYear() - y - (hadBirthday ? 0 : 1);
+}
+
+export const isoDay = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+export const formatDate = (iso: string) => iso.split('-').reverse().join('.');
+
+/** Search ignores case and diacritics, so "stefan" finds "Ștefan". */
+export const fold = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .trim();
+
+/** Names for `n` new rooms, continuing after the highest "Camera N" already used. */
+export function nextRoomNames(existing: string[], n: number): string[] {
+  const last = existing.reduce((max, name) => {
+    const m = /^camera (\d+)$/i.exec(name.trim());
+    return m ? Math.max(max, Number(m[1])) : max;
+  }, 0);
+  return Array.from({ length: n }, (_, i) => `Camera ${last + i + 1}`);
+}
+
+export type RoomView = Room & { people: Person[]; free: number };
+export type BuildingView = Building & { rooms: RoomView[]; places: number; taken: number };
+
+export function buildingViews(data: Data): BuildingView[] {
+  const inRoom = Map.groupBy(data.people, (p) => p.room_id);
+  return data.buildings
+    .map((b) => {
+      const rooms = data.rooms
+        .filter((r) => r.building_id === b.id)
+        .map((r) => {
+          const people = (inRoom.get(r.id) ?? []).toSorted(byName);
+          return { ...r, people, free: Math.max(0, r.capacity - people.length) };
+        })
+        .sort(byName);
+      return {
+        ...b,
+        rooms,
+        places: rooms.reduce((s, r) => s + r.capacity, 0),
+        taken: rooms.reduce((s, r) => s + r.people.length, 0),
+      };
+    })
+    .sort(byName);
+}
