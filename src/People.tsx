@@ -115,7 +115,7 @@ export function People(props: {
                           <span className="block truncate text-soft">{place.building}</span>
                         </span>
                       ) : (
-                        <span className="shrink-0 rounded-full bg-warn-tint px-3 py-1.5 text-sm font-semibold text-warn">Fără cameră</span>
+                        <span className="shrink-0 rounded-full bg-warn-tint px-3 py-1.5 text-center text-sm font-semibold whitespace-nowrap text-warn">Alege camera</span>
                       )}
                       <ChevronRight size={18} className="shrink-0 text-soft" aria-hidden />
                     </button>
