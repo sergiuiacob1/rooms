@@ -1,12 +1,14 @@
 import type { Session } from '@supabase/supabase-js';
-import { BedDouble, FileDown, LogOut, Users } from 'lucide-react';
+import { Building2, ChevronDown, FileDown, LogOut, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from './api';
-import { buildingViews, count, type Data } from './domain';
+import { buildingViews, count, type AllData, type Data } from './domain';
+import { InstallHint } from './InstallHint';
 import { People } from './People';
 import type { PdfOrder } from './pdf';
-import { Rooms } from './Rooms';
-import { ErrorNote, Field, Sheet, useAction } from './ui';
+import { Buildings } from './Rooms';
+import { Trips } from './Trips';
+import { Empty, ErrorNote, Field, Sheet, useAction } from './ui';
 
 export function App() {
   const [session, setSession] = useState<Session | null | undefined>();
@@ -45,7 +47,7 @@ function Login() {
 
 /** Shared data, kept fresh by realtime events and re-read when the app regains focus. */
 function useData() {
-  const [data, setData] = useState<Data | null>(null);
+  const [data, setData] = useState<AllData | null>(null);
   const [error, setError] = useState('');
   const latest = useRef(0);
   const refresh = useCallback(async () => {
@@ -85,50 +87,85 @@ function useData() {
 
 const TABS = [
   { id: 'people', label: 'Persoane', Icon: Users },
-  { id: 'rooms', label: 'Camere', Icon: BedDouble },
+  { id: 'rooms', label: 'Clădiri', Icon: Building2 },
 ] as const;
-type Tab = (typeof TABS)[number]['id'];
+
+/** The page lives in the URL: "#people", "#rooms" or "#rooms/<building id>". */
+function useHash() {
+  const [hash, setHash] = useState(location.hash);
+  useEffect(() => {
+    const update = () => {
+      setHash(location.hash);
+      scrollTo(0, 0);
+    };
+    addEventListener('hashchange', update);
+    return () => removeEventListener('hashchange', update);
+  }, []);
+  return hash.slice(1).split('/');
+}
+
+const TRIP_KEY = 'rooms.trip';
 
 function Main() {
-  const { data, error, refresh } = useData();
-  const [tab, setTab] = useState<Tab>(location.hash === '#rooms' ? 'rooms' : 'people');
-  const [exporting, setExporting] = useState(false);
-  const [leaving, setLeaving] = useState(false);
-  const buildings = useMemo(() => (data ? buildingViews(data) : []), [data]);
+  const { data: all, error, refresh } = useData();
+  const [page, buildingId] = useHash();
+  const tab = page === 'rooms' ? 'rooms' : 'people';
+  const [tripId, setTripId] = useState(() => localStorage.getItem(TRIP_KEY));
+  const [open, setOpen] = useState<'trips' | 'pdf' | 'logout' | null>(null);
+  const onClose = () => setOpen(null);
 
-  function choose(t: Tab) {
-    setTab(t);
-    history.replaceState(null, '', t === 'rooms' ? '#rooms' : location.pathname);
-    scrollTo(0, 0);
+  const trips = all?.trips.toSorted((a, b) => b.created_at.localeCompare(a.created_at)) ?? [];
+  const trip = trips.find((t) => t.id === tripId) ?? trips[0];
+  // Pin the default choice, so a colleague's new allocation does not switch this device.
+  useEffect(() => {
+    if (!tripId && trip) choose(trip.id);
+  });
+  const data = useMemo<Data>(() => {
+    const buildings = all?.buildings.filter((b) => b.trip_id === trip?.id) ?? [];
+    const ids = new Set(buildings.map((b) => b.id));
+    return {
+      buildings,
+      rooms: all?.rooms.filter((r) => ids.has(r.building_id)) ?? [],
+      people: all?.people.filter((p) => p.trip_id === trip?.id) ?? [],
+    };
+  }, [all, trip?.id]);
+  const buildings = useMemo(() => buildingViews(data), [data]);
+  function choose(id: string) {
+    localStorage.setItem(TRIP_KEY, id);
+    setTripId(id);
+    if (buildingId) location.hash = 'rooms';
   }
 
   const places = buildings.reduce((s, b) => s + b.places, 0);
-  const placed = data?.people.filter((p) => p.room_id).length ?? 0;
-  const total = data?.people.length ?? 0;
+  const placed = data.people.filter((p) => p.room_id).length;
+  const total = data.people.length;
 
   return (
     <div className="min-h-dvh pb-24 sm:pb-10">
       <header className="sticky top-0 z-10 border-b border-line bg-white pt-[env(safe-area-inset-top)]">
-        <div className="mx-auto flex h-14 max-w-5xl items-center gap-1 pr-2 pl-4">
-          <h1 className="text-xl font-bold">Cazare</h1>
-          <nav aria-label="Secțiuni" className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-2 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] sm:static sm:ml-6 sm:flex sm:gap-1 sm:border-0 sm:pb-0">
+        <div className="mx-auto flex h-15 max-w-5xl items-center gap-1 pr-2 pl-2">
+          <button className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-xl px-2 text-left hover:bg-page" disabled={!all} onClick={() => setOpen('trips')}>
+            <h1 className="line-clamp-2 leading-tight font-bold sm:text-lg">{trip?.name ?? 'Cazare'}</h1>
+            <ChevronDown size={20} className="shrink-0 text-soft" aria-label="Schimbă alocarea" />
+          </button>
+          <nav aria-label="Secțiuni" className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-2 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] sm:static sm:ml-4 sm:flex sm:gap-1 sm:border-0 sm:pb-0">
             {TABS.map(({ id, label, Icon }) => (
-              <button
+              <a
                 key={id}
+                href={`#${id}`}
                 aria-current={tab === id ? 'page' : undefined}
-                onClick={() => choose(id)}
                 className={`flex h-16 flex-col items-center justify-center gap-0.5 text-sm font-semibold sm:h-10 sm:flex-row sm:gap-2 sm:rounded-xl sm:px-4 sm:text-base ${
                   tab === id ? 'text-brand sm:bg-brand-tint sm:text-brand-dark' : 'text-soft'
                 }`}
               >
                 <Icon size={22} aria-hidden /> {label}
-              </button>
+              </a>
             ))}
           </nav>
-          <button className="ml-auto flex h-11 items-center gap-2 rounded-xl px-3 font-semibold text-brand hover:bg-brand-tint disabled:opacity-50" disabled={!total} onClick={() => setExporting(true)}>
+          <button className="ml-auto flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-2.5 font-semibold text-brand hover:bg-brand-tint disabled:opacity-50" disabled={!total} onClick={() => setOpen('pdf')}>
             <FileDown size={20} aria-hidden /> PDF
           </button>
-          <button className="icon-btn" aria-label="Deconectare" onClick={() => setLeaving(true)}>
+          <button className="icon-btn" aria-label="Deconectare" onClick={() => setOpen('logout')}>
             <LogOut size={20} />
           </button>
         </div>
@@ -139,27 +176,37 @@ function Main() {
             <ErrorNote text={error} />
           </div>
         )}
-        {!data ? (
+        {!all ? (
           !error && <p className="py-16 text-center text-soft">Se încarcă…</p>
+        ) : !trip ? (
+          <Empty title="Nicio alocare încă" text="O alocare are propriile persoane, clădiri și camere, de exemplu o excursie.">
+            <button className="btn btn-primary" onClick={() => setOpen('trips')}>
+              Creează o alocare
+            </button>
+          </Empty>
         ) : (
           <>
-            {total > 0 && (
-              <p className="mb-3 text-soft">
+            {tab === 'people' && total > 0 && (
+              <p className="mb-2 text-soft">
                 <strong className="text-ink">{placed}</strong> din {count(total, 'persoană are', 'persoane au')} cameră,{' '}
                 {count(places - placed, 'loc liber', 'locuri libere')}
               </p>
             )}
-            {tab === 'people' ? (
-              <People data={data} buildings={buildings} refresh={refresh} />
+            {tab === 'rooms' ? (
+              <Buildings tripId={trip.id} buildingId={buildingId} buildings={buildings} data={data} refresh={refresh} />
             ) : (
-              <Rooms data={data} buildings={buildings} refresh={refresh} />
+              <People key={trip.id} tripId={trip.id} data={data} buildings={buildings} refresh={refresh} />
             )}
           </>
         )}
       </main>
-      {exporting && data && <ExportSheet data={data} onClose={() => setExporting(false)} />}
-      {leaving && (
-        <Sheet title="Te deconectezi?" onClose={() => setLeaving(false)}>
+      {all && <InstallHint />}
+      {open === 'trips' && all && (
+        <Trips all={{ ...all, trips }} current={trip?.id} onChoose={choose} refresh={refresh} onClose={onClose} />
+      )}
+      {open === 'pdf' && trip && <ExportSheet trip={trip.name} data={data} onClose={onClose} />}
+      {open === 'logout' && (
+        <Sheet title="Te deconectezi?" onClose={onClose}>
           <p className="mb-4 text-soft">Vei avea nevoie din nou de utilizator și parolă pe acest dispozitiv.</p>
           <button className="btn btn-primary w-full" onClick={() => void api.signOut()}>
             Deconectează-mă
@@ -170,7 +217,7 @@ function Main() {
   );
 }
 
-function ExportSheet({ data, onClose }: { data: Data; onClose: () => void }) {
+function ExportSheet({ trip, data, onClose }: { trip: string; data: Data; onClose: () => void }) {
   const { busy, error, run } = useAction();
   const options: [PdfOrder, string, string][] = [
     ['name', 'Listă alfabetică', 'Fiecare persoană, cu clădirea și camera ei'],
@@ -187,7 +234,7 @@ function ExportSheet({ data, onClose }: { data: Data; onClose: () => void }) {
             onClick={() =>
               run(async () => {
                 const { exportPdf } = await import('./pdf');
-                await exportPdf(data, order);
+                await exportPdf(trip, data, order);
                 onClose();
               })
             }

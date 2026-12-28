@@ -38,9 +38,9 @@ test('new rooms mix types and continue the numbering', () => {
 
 test('free places per room and building', () => {
   const [b] = buildingViews({
-    buildings: [{ id: 'b', name: 'Vila', created_at: '' }],
+    buildings: [{ id: 'b', trip_id: 't', name: 'Vila', created_at: '' }],
     rooms: [{ id: 'r', building_id: 'b', name: 'Camera 1', capacity: 3 }],
-    people: [{ id: 'p', name: 'Ana', sex: 'F', birth_date: null, age: null, room_id: 'r' }],
+    people: [{ id: 'p', trip_id: 't', name: 'Ana', sex: 'F', birth_date: null, age: null, room_id: 'r' }],
   });
   expect(b?.rooms[0]?.free).toBe(2);
   expect([b?.places, b?.taken]).toEqual([3, 1]);

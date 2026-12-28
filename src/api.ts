@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import type { Building, Data, NewRoom, Person, Room } from './domain';
+import type { AllData, Building, NewRoom, Person, Room, Trip } from './domain';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -12,6 +12,7 @@ const toEmail = (user: string) => {
 };
 
 const MESSAGES: Record<string, string> = {
+  WRONG_TRIP: 'Camera face parte din altă alocare.',
   ROOM_FULL: 'Camera s-a ocupat între timp. Alege altă cameră.',
   CAPACITY_TOO_SMALL: 'În cameră sunt deja mai multe persoane decât locurile alese.',
   '23503': 'Camera sau clădirea a fost ștearsă între timp.',
@@ -56,17 +57,18 @@ async function all<T>(table: string): Promise<T[]> {
   }
 }
 
-export async function load(): Promise<Data> {
-  const [buildings, rooms, people] = await Promise.all([
+export async function load(): Promise<AllData> {
+  const [trips, buildings, rooms, people] = await Promise.all([
+    all<Trip>('trips'),
     all<Building>('buildings'),
     all<Room>('rooms'),
     all<Person>('people'),
   ]);
-  return { buildings, rooms, people };
+  return { trips, buildings, rooms, people };
 }
 
-export type PersonInput = Omit<Person, 'id'>;
-type Table = 'buildings' | 'rooms' | 'people';
+export type PersonInput = Omit<Person, 'id' | 'trip_id'>;
+type Table = 'trips' | 'buildings' | 'rooms' | 'people';
 
 async function insert(table: Table, rows: object | object[]) {
   const { error } = await supabase.from(table).insert(rows);
@@ -83,13 +85,22 @@ async function remove(table: Table, id: string) {
 }
 MESSAGES.GONE = 'Elementul a fost șters între timp de altcineva.';
 
-export const addPerson = (p: PersonInput) => insert('people', p);
+export async function addTrip(name: string): Promise<string> {
+  const { data, error } = await supabase.from('trips').insert({ name }).select('id').single();
+  if (error) throw error;
+  return (data as { id: string }).id;
+}
+export const renameTrip = (id: string, name: string) => update('trips', id, { name });
+export const deleteTrip = (id: string) => remove('trips', id);
+
+export const addPerson = (trip_id: string, p: PersonInput) => insert('people', { trip_id, ...p });
 export const updatePerson = (id: string, p: Partial<PersonInput>) => update('people', id, p);
 export const deletePerson = (id: string) => remove('people', id);
 
-export async function addBuilding(name: string, rooms: NewRoom[]) {
-  const { error } = await supabase.rpc('create_building', { p_name: name, p_rooms: rooms });
+export async function addBuilding(trip: string, name: string, rooms: NewRoom[]): Promise<string> {
+  const { data, error } = await supabase.rpc('create_building', { p_trip: trip, p_name: name, p_rooms: rooms });
   if (error) throw error;
+  return data as string;
 }
 export const renameBuilding = (id: string, name: string) => update('buildings', id, { name });
 export const deleteBuilding = (id: string) => remove('buildings', id);
@@ -103,7 +114,7 @@ export const deleteRoom = (id: string) => remove('rooms', id);
 /** Calls back on any change made by anyone, and whenever the live feed (re)starts. */
 export function onChange(cb: () => void): () => void {
   const channel = supabase.channel(`changes-${crypto.randomUUID()}`);
-  for (const table of ['buildings', 'rooms', 'people'])
+  for (const table of ['trips', 'buildings', 'rooms', 'people'])
     channel.on('postgres_changes', { event: '*', schema: 'public', table }, cb);
   // "SUBSCRIBED" comes up to 2s before the database feed is ready; this event marks
   // the real start, so re-read then to pick up anything changed in between.

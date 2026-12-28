@@ -1,8 +1,11 @@
-export type Sex = 'F' | 'M';
-export type Building = { id: string; name: string; created_at: string };
+/** 'U' = unknown: only on imported people, the form asks for F or M. */
+export type Sex = 'F' | 'M' | 'U';
+export type Trip = { id: string; name: string; created_at: string };
+export type Building = { id: string; trip_id: string; name: string; created_at: string };
 export type Room = { id: string; building_id: string; name: string; capacity: number };
 export type Person = {
   id: string;
+  trip_id: string;
   name: string;
   sex: Sex;
   birth_date: string | null;
@@ -10,6 +13,7 @@ export type Person = {
   room_id: string | null;
 };
 export type Data = { buildings: Building[]; rooms: Room[]; people: Person[] };
+export type AllData = Data & { trips: Trip[] };
 
 const collator = new Intl.Collator('ro', { numeric: true, sensitivity: 'base' });
 export const byName = (a: { name: string }, b: { name: string }) => collator.compare(a.name, b.name);

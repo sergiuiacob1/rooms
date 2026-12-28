@@ -1,10 +1,11 @@
-import { ChevronRight, DoorOpen, Plus, Search } from 'lucide-react';
+import { ChevronRight, DoorOpen, Pencil, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import * as api from './api';
+import { BuildingTabs, lastBuilding, RoomTile } from './BuildingTabs';
 import { ageOf, byName, count, fold, isoDay, type BuildingView, type Data, type Person, type Sex } from './domain';
 import { DeleteButton, Empty, ErrorNote, Field, Sheet, useAction } from './ui';
 
-const SEX: Record<Sex, string> = { F: 'Feminin', M: 'Masculin' };
+const SEX: Record<Sex, string> = { F: 'Feminin', M: 'Masculin', U: 'Sex necunoscut' };
 export const ageText = (p: Person) => {
   const age = ageOf(p);
   return age === null ? '' : age === 0 ? 'sub 1 an' : count(age, 'an', 'ani');
@@ -15,21 +16,22 @@ export const SexBadge = ({ sex }: { sex: Sex }) => (
   <span
     aria-hidden
     className={`inline-flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
-      sex === 'F' ? 'bg-[#fbe3ea] text-[#9d2450]' : 'bg-[#dfe9fb] text-[#1f4f9c]'
+      { F: 'bg-[#fbe3ea] text-[#9d2450]', M: 'bg-[#dfe9fb] text-[#1f4f9c]', U: 'bg-line text-soft' }[sex]
     }`}
   >
-    {sex}
+    {sex === 'U' ? '?' : sex}
   </span>
 );
 
 type Filter = 'all' | 'without' | 'with';
 
 export function People(props: {
+  tripId: string;
   data: Data;
   buildings: BuildingView[];
   refresh: () => Promise<void>;
 }) {
-  const { data, buildings, refresh } = props;
+  const { tripId, data, buildings, refresh } = props;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [editing, setEditing] = useState<Person | 'new' | null>(null);
@@ -60,7 +62,7 @@ export function People(props: {
         </Empty>
       ) : (
         <>
-          <div className="flex gap-2">
+          <div className="sticky top-(--header) z-[5] -mx-4 -mt-2 flex gap-2 bg-page px-4 py-2">
             <label className="relative min-w-0 flex-1">
               <Search size={20} className="pointer-events-none absolute top-3.5 left-3.5 text-soft" />
               <input
@@ -76,13 +78,13 @@ export function People(props: {
               <Plus size={20} /> Adaugă
             </button>
           </div>
-          <div className="my-3 flex flex-wrap gap-2">
+          <div className="mt-1 mb-3 flex flex-wrap gap-1.5">
             {chips.map(([id, label, n]) => (
               <button
                 key={id}
                 aria-pressed={filter === id}
                 onClick={() => setFilter(id)}
-                className={`h-10 rounded-full border px-3.5 text-sm font-semibold ${
+                className={`h-10 rounded-full border px-2.5 text-sm font-semibold ${
                   filter === id ? 'border-brand bg-brand text-white' : 'border-line bg-white'
                 }`}
               >
@@ -97,31 +99,25 @@ export function People(props: {
               {shown.map((p) => {
                 const place = p.room_id ? where.get(p.room_id) : undefined;
                 return (
-                  <li key={p.id} className="flex items-stretch">
+                  <li key={p.id}>
                     <button
-                      className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-3.5 text-left hover:bg-page"
-                      onClick={() => setEditing(p)}
+                      className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-page"
+                      onClick={() => setPlacing(p)}
                     >
                       <SexBadge sex={p.sex} />
                       <span className="min-w-0 flex-1">
                         <span className="block font-semibold break-words">{p.name}</span>
                         <span className="block text-sm text-soft">{describe(p)}</span>
                       </span>
-                    </button>
-                    <button
-                      aria-label={place ? `Schimbă camera pentru ${p.name}: ${place.building}, ${place.room}` : `Alege camera pentru ${p.name}`}
-                      onClick={() => setPlacing(p)}
-                      className="flex w-[42%] max-w-56 shrink-0 items-center justify-end gap-1 px-3 text-right text-sm hover:bg-page"
-                    >
                       {place ? (
-                        <span className="min-w-0">
+                        <span className="max-w-[42%] text-right text-sm">
                           <span className="block truncate font-semibold">{place.room}</span>
                           <span className="block truncate text-soft">{place.building}</span>
                         </span>
                       ) : (
-                        <span className="rounded-full bg-warn-tint px-3 py-1.5 font-semibold text-warn">Alege camera</span>
+                        <span className="shrink-0 rounded-full bg-warn-tint px-3 py-1.5 text-sm font-semibold text-warn">Fără cameră</span>
                       )}
-                      <ChevronRight size={18} className="shrink-0 text-soft" />
+                      <ChevronRight size={18} className="shrink-0 text-soft" aria-hidden />
                     </button>
                   </li>
                 );
@@ -132,6 +128,7 @@ export function People(props: {
       )}
       {editing && (
         <PersonForm
+          tripId={tripId}
           key={editing === 'new' ? 'new' : editing.id}
           person={editing === 'new' ? null : editing}
           buildings={buildings}
@@ -144,6 +141,10 @@ export function People(props: {
           person={data.people.find((p) => p.id === placing.id) ?? placing}
           buildings={buildings}
           refresh={refresh}
+          onEdit={() => {
+            setEditing(placing);
+            setPlacing(null);
+          }}
           onClose={() => setPlacing(null)}
         />
       )}
@@ -152,6 +153,7 @@ export function People(props: {
 }
 
 function PersonForm(props: {
+  tripId: string;
   person: Person | null;
   buildings: BuildingView[];
   refresh: () => Promise<void>;
@@ -159,7 +161,7 @@ function PersonForm(props: {
 }) {
   const { person } = props;
   const [name, setName] = useState(person?.name ?? '');
-  const [sex, setSex] = useState<Sex | null>(person?.sex ?? null);
+  const [sex, setSex] = useState<Sex | null>(person && person.sex !== 'U' ? person.sex : null);
   const [birthDate, setBirthDate] = useState(person?.birth_date ?? '');
   const [age, setAge] = useState(person?.age?.toString() ?? '');
   const [roomId, setRoomId] = useState(person?.room_id ?? '');
@@ -180,7 +182,7 @@ function PersonForm(props: {
         Object.entries(next).filter(([k, v]) => v !== person[k as keyof Person]),
       );
       if (Object.keys(patch).length) await api.updatePerson(person.id, patch);
-    } else await api.addPerson(next);
+    } else await api.addPerson(props.tripId, next);
     await props.refresh();
   }
 
@@ -264,13 +266,14 @@ function PersonForm(props: {
             />
           </Field>
         </div>
+{!person && (
         <Field label="Cameră" hint="opțional">
           <select className="field" value={roomId} onChange={(e) => setRoomId(e.target.value)}>
             <option value="">Fără cameră</option>
             {props.buildings.map((b) => (
               <optgroup key={b.id} label={b.name}>
                 {b.rooms.map((r) => (
-                  <option key={r.id} value={r.id} disabled={!r.free && r.id !== person?.room_id}>
+                  <option key={r.id} value={r.id} disabled={!r.free}>
                     {r.name} – {r.free ? count(r.free, 'loc liber', 'locuri libere') : 'ocupată'}
                   </option>
                 ))}
@@ -278,6 +281,7 @@ function PersonForm(props: {
             ))}
           </select>
         </Field>
+        )}
         <ErrorNote text={error} />
         <div className="grid gap-2">
           <button className="btn btn-primary" disabled={busy || !complete}>
@@ -312,10 +316,17 @@ function RoomPicker(props: {
   person: Person;
   buildings: BuildingView[];
   refresh: () => Promise<void>;
+  onEdit: () => void;
   onClose: () => void;
 }) {
-  const { person, buildings } = props;
+  const { person } = props;
+  const buildings = props.buildings.filter((b) => b.rooms.length);
+  const [buildingId, setBuildingId] = useState(
+    () => buildings.find((b) => b.rooms.some((r) => r.id === person.room_id))?.id ?? lastBuilding.id,
+  );
   const { busy, error, run } = useAction();
+  const building =
+    buildings.find((b) => b.id === buildingId) ?? buildings.find((b) => b.taken < b.places) ?? buildings[0];
   const move = (room_id: string | null) =>
     run(async () => {
       try {
@@ -323,52 +334,46 @@ function RoomPicker(props: {
       } finally {
         await props.refresh();
       }
+      if (room_id && building) lastBuilding.id = building.id;
       props.onClose();
     });
-  const hasRooms = buildings.some((b) => b.rooms.length);
   return (
     <Sheet title={person.name} onClose={props.onClose}>
       <div className="space-y-4">
+        <div className="flex items-center gap-3">
+          <SexBadge sex={person.sex} />
+          <span className="min-w-0 flex-1 text-soft">{describe(person)}</span>
+          <button className="btn btn-plain h-11 px-4" onClick={props.onEdit}>
+            <Pencil size={18} /> Modifică
+          </button>
+        </div>
         <ErrorNote text={error} />
-        {!hasRooms && <p className="pb-4 text-soft">Nu există camere. Adaugă întâi o clădire din secțiunea „Camere”.</p>}
         {person.room_id && (
           <button className="btn btn-plain w-full" disabled={busy} onClick={() => move(null)}>
             <DoorOpen size={20} /> Scoate din cameră
           </button>
         )}
-        {buildings
-          .filter((b) => b.rooms.length)
-          .map((b) => (
-            <div key={b.id}>
-              <h3 className="mb-1.5 font-bold">{b.name}</h3>
-              <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line">
-                {b.rooms.map((r) => {
-                  const current = r.id === person.room_id;
-                  return (
-                    <li key={r.id}>
-                      <button
-                        className="flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left enabled:hover:bg-page disabled:text-soft"
-                        disabled={busy || current || !r.free}
-                        onClick={() => move(r.id)}
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span className="block font-semibold">{r.name}</span>
-                          {r.people.length > 0 && (
-                            <span className="block text-sm text-soft">
-                              {r.people.map((p) => `${p.name} (${p.sex})`).join(', ')}
-                            </span>
-                          )}
-                        </span>
-                        <span className={`shrink-0 text-sm font-semibold ${r.free && !current ? 'text-brand' : ''}`}>
-                          {current ? 'Camera actuală' : r.free ? count(r.free, 'loc liber', 'locuri libere') : 'Ocupată'}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+        {!building ? (
+          <p className="pb-4 text-soft">Nu există camere. Adaugă întâi o clădire din secțiunea „Clădiri”.</p>
+        ) : (
+          <>
+            <div className="-mx-5">
+              <BuildingTabs buildings={buildings} selected={building} onSelect={setBuildingId} />
             </div>
-          ))}
+            <ul aria-label={`Camere în ${building.name}`} className="grid grid-cols-2 gap-2">
+              {building.rooms.map((r) => (
+                <li key={r.id} className="min-w-0">
+                  <RoomTile
+                    room={r}
+                    current={r.id === person.room_id}
+                    disabled={busy || r.id === person.room_id || !r.free}
+                    onClick={() => move(r.id)}
+                  />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </div>
     </Sheet>
   );
